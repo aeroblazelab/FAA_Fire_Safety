@@ -25,6 +25,16 @@ OUT = REPO / "site"
 FILE_BASE = os.environ.get("FILE_BASE", "/files")  # where pdf/ppt/zip/etc. are served
 WAYBACK_FALLBACK = "https://web.archive.org/web/2024/"  # for links whose target was never captured locally
 SITE_BASE = "https://firesafety.aeroblazelab.com"  # public origin: canonical urls + sitemap
+# Hand-kept 301s for addresses Google indexed that no longer resolve to a page:
+# (source path, destination path). Appended to the generated _redirects rules.
+MANUAL_REDIRECTS = [
+    # An early build published the 2004 fuel-session PowerPoint's url as a page; the
+    # file was never hosted here, so send it to the session page that lists the paper.
+    ("/2004conference/files/fuel/p.panchenko&n.lavro_light_amphibian_aircraft+be-103.ppt.html",
+     "/2004conference/html/fuel1.htm"),
+    ("/2004conference/files/fuel/p.panchenko&n.lavro_light_amphibian_aircraft+be-103.ppt",
+     "/2004conference/html/fuel1.htm"),
+]
 # bodies of the original server's error pages (both were served with a 200)
 SOFT404_MARKS = ("Oops, an error has occured", "Error processing SSI file")
 
@@ -714,6 +724,7 @@ def main():
             bare = site[: -len(".html")]
             if urllib.parse.quote(bare, safe="/") != bare:
                 rules.append((bare, target))
+    rules.extend(MANUAL_REDIRECTS)
     rules = [(src, dst) for src, dst in rules if src != dst]
     if len(rules) > 2000:
         print(f"WARN _redirects: {len(rules)} rules exceed the 2,000 static-rule limit")
