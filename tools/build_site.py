@@ -47,12 +47,19 @@ def pretty(site: str) -> str:
         site = site[: -len("index.html")]
     elif site.endswith(".html"):
         site = site[: -len(".html")]
+    # A capture of an original /x.html page is stored as x.html.html, so its public
+    # url would be /x.html; where a page x.html also exists (about.html.html is the
+    # 2000 "About Us", about.html the 2024 one) the host 307s /x.html to /x, so that
+    # is the url to publish: the newer page supersedes the old one.
+    while site.endswith(".html") and site in surviving:
+        site = site[: -len(".html")]
     return urllib.parse.quote(site, safe="/")
 
 def canonical_link(site: str) -> str:
     return f'<link rel="canonical" href="{SITE_BASE}{pretty(site)}"/>'
 
 # ---- load html map: original url -> static site path (lowercase) ----
+surviving = set()  # site paths that survive the capture-drop phase, filled below
 html_lookup = {}   # norm_key -> site path ("/..." lowercase)
 raw_to_site = {}   # raw file (drive-relative, / separators) -> (site path, original url)
 with open(MAP, encoding="utf-8") as f:
@@ -424,6 +431,68 @@ The <a href="/reports/browse">Reports &amp; Presentations Index</a> links each r
 
 HANDBOOK_REVEAL_BTN = '<button type="button" id="handbook-reveal-btn" class="handbook-reveal">&#9660; View historical Handbook chapters &amp; appendixes</button>'
 
+# handbook: Chapters 25 and 26 (the two magnesium-alloy test methods) were never listed in
+# the chapter table of the FAA's handbook page, only on its Handbook Archives page (and
+# Ch. 25 on the pre-2017 handbook.stm). They get rows in the same format as Ch. 24, labeled
+# with their Revision 3 counterparts (A6 and B6). Links are original-site paths so the
+# rewriter resolves them against the file inventory like every other chapter link.
+HANDBOOK_CH25_26_ROWS = """                    <tr>
+                        <td>
+                            <div class="btn-group">
+                                <a href="/pdf/handbook/00-12_ch25-0617.pdf" name="ch25" class="btn btn-default btn-sm">&nbsp;&nbsp;<span class="glyphicon glyphicon-bookmark"></span>&nbsp;&nbsp;Ch. 25&nbsp;&nbsp;|&nbsp;&nbsp;A6</a>
+                                <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                    <span class="caret"></span>
+                                    <span class="sr-only">Toggle Dropdown</span>
+                                </button>
+                                <ul class="dropdown-menu">
+                                    <li class="dropdown-header">Archived Versions</li>
+                                    <li role="separator" class="divider"></li>
+                                    <li><a href="/pdf/handbook/00-12_ch25-0617.pdf">June 2017</a></li>
+                                    <li><a href="/pdf/handbook/00-12_ch25-0217.pdf">Feb. 2017</a></li>
+                                    <li><a href="/pdf/handbook/00-12_ch25-0715.pdf">July 2015</a></li>
+                                    <li><a href="/pdf/handbook/00-12_ch25.pdf">April 2000</a></li>
+                                </ul>
+                            </div>
+                            
+                        </td>
+                        <td>
+                            Oil Burner Flammability Test for Magnesium Alloy Seat Structure<br />
+                            Sonic Burner Assembly and Operation:
+                            <a href="/Training/SonicBurnerAssemblyandOperation">View Online</a>  |
+                            <a href="video/handbook/SonicBurnerAssemblyOperation.zip">Download</a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="btn-group">
+                                <a href="/pdf/handbook/00-12_ch26-0325.pdf" name="ch26" class="btn btn-default btn-sm">&nbsp;&nbsp;<span class="glyphicon glyphicon-bookmark"></span>&nbsp;&nbsp;Ch. 26&nbsp;&nbsp;|&nbsp;&nbsp;B6</a>
+                                <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                    <span class="caret"></span>
+                                    <span class="sr-only">Toggle Dropdown</span>
+                                </button>
+                                <ul class="dropdown-menu">
+                                    <li class="dropdown-header">Archived Versions</li>
+                                    <li role="separator" class="divider"></li>
+                                    <li><a href="/pdf/handbook/00-12_ch26-0325.pdf">March 2025</a></li>
+                                    <li><a href="/pdf/handbook/00-12_ch26-0219.pdf">Feb. 2019</a></li>
+                                    <li><a href="/pdf/handbook/00-12_ch26-1018.pdf">Oct. 2018</a></li>
+                                </ul>
+                            </div>
+                            
+                        </td>
+                        <td>
+                            Test Method to Determine the Flammability and Flame Propagation Characteristics
+                            of Magnesium Alloy
+                        </td>
+                    </tr>
+"""
+HANDBOOK_CH25_26_TOC = """                            <a href="#ch25" class="list-group-item">Ch. 25&nbsp;&nbsp;|&nbsp;&nbsp;A6</a>
+                            <a href="#ch26" class="list-group-item">Ch. 26&nbsp;&nbsp;|&nbsp;&nbsp;B6</a>
+"""
+# Handbook Archives page: the June 2017 Chapter 25 the FAA site never posted
+HANDBOOK_ARCHIVES_CH25_0617 = """                <li><a href="/pdf/handbook/00-12_ch25-0617.pdf">June 2017</a></li>
+"""
+
 SCRIPT_STRIP = [
     # Google Analytics (gtag) pair
     re.compile(r'<!-- Global site tag \(gtag\.js\).*?</script>\s*<script>.*?gtag\(\'config\'[^<]*</script>', re.S),
@@ -536,6 +605,26 @@ def process(rawrel: str):
         start = text.find(chapters)
         if start >= 0:
             text = text[:start] + HANDBOOK_REVEAL_BTN + text[start:]
+        # Chapters 25 and 26 follow the Ch. 24 row in the table and the sidebar
+        ch24 = text.find('name="ch24"')
+        end = text.find("</tr>\n", ch24) + len("</tr>\n") if ch24 >= 0 else -1
+        if end > 0:
+            text = text[:end] + HANDBOOK_CH25_26_ROWS + text[end:]
+            toc = '<a href="#ch24" class="list-group-item">'
+            t = text.find(toc)
+            t = text.find("\n", t) + 1 if t >= 0 else -1
+            if t > 0:
+                text = text[:t] + HANDBOOK_CH25_26_TOC + text[t:]
+            else:
+                print("WARN handbook: sidebar Ch. 24 entry not found; Ch. 25/26 not in TOC")
+        else:
+            print("WARN handbook: Ch. 24 row not found; Ch. 25/26 rows not added")
+    if site == "/home/handbookarchives.html":
+        li = '                <li><a href="/pdf/handbook/00-12_ch25-0217.pdf">Feb. 2017</a></li>\n'
+        if li in text:
+            text = text.replace(li, HANDBOOK_ARCHIVES_CH25_0617 + li, 1)
+        else:
+            print("WARN handbook archives: Ch. 25 Feb. 2017 entry not found; June 2017 not added")
     text = text.replace(LOGO_OLD, LOGO_NEW)
     text = text.replace(
         "Federal Aviation Administration\n                            <br />\n                            Fire Safety",
@@ -603,9 +692,47 @@ def main():
         if not any(d.iterdir()):
             d.rmdir()
     print("stale pages pruned:", pruned)
-    # sitemap: every page at its public url
-    urls = [f"<url><loc>{SITE_BASE}{pretty(site)}</loc></url>"
-            for site in sorted(keep - {"/404.html"}) if (OUT / site.lstrip("/")).is_file()]
+    # _redirects: the host (Workers static assets, html_handling auto-trailing-slash)
+    # answers every other spelling of a page's url with a 307: /page.html -> /page,
+    # /dir -> /dir/, and the raw form of a flattened query (/x__q_id=1 -> /x__q_id%3D1).
+    # Google treats a 307 as temporary and keeps both urls, so Search Console reports
+    # them as duplicates. A _redirects file in the assets directory is applied before
+    # asset matching, so the same spellings get an explicit 301 here. Limit: 2,000
+    # static rules.
+    rules = []
+    for site in sorted(keep - {"/404.html"}):
+        if not (OUT / site.lstrip("/")).is_file():
+            continue
+        target = pretty(site)
+        if site.endswith("/index.html"):
+            d = site[: -len("index.html")]
+            rules.append((site, target))
+            if d != "/":
+                rules.append((d.rstrip("/"), target))
+        else:
+            rules.append((site, target))
+            bare = site[: -len(".html")]
+            if urllib.parse.quote(bare, safe="/") != bare:
+                rules.append((bare, target))
+    rules = [(src, dst) for src, dst in rules if src != dst]
+    if len(rules) > 2000:
+        print(f"WARN _redirects: {len(rules)} rules exceed the 2,000 static-rule limit")
+    (OUT / "_redirects").write_text(
+        "# Generated by tools/build_site.py: permanent (301) redirects for every spelling\n"
+        "# of a page url that the host would otherwise answer with a temporary 307.\n"
+        + "".join(f"{src} {dst} 301\n" for src, dst in rules), encoding="utf-8")
+    print("redirect rules:", len(rules))
+    # sitemap: every page at its public url (once: a superseded capture shares the
+    # url of the page that replaced it, see pretty())
+    urls, seen = [], set()
+    for site in sorted(keep - {"/404.html"}):
+        if not (OUT / site.lstrip("/")).is_file():
+            continue
+        u = pretty(site)
+        if u in seen:
+            continue
+        seen.add(u)
+        urls.append(f"<url><loc>{SITE_BASE}{u}</loc></url>")
     (OUT / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
