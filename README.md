@@ -22,6 +22,11 @@ fire-safety community.
   - `build_site.py` — transforms raw Wayback captures into the static site (link rewriting,
     dynamic-URL flattening, tracking-script removal, branding/disclaimer injection).
     `FILE_BASE` env var sets where downloadable files are served from.
+    It also writes `site/_redirects`: the host serves `/page.html` at `/page` and answers every
+    other spelling with a temporary 307, which Google treats as a duplicate, so the build emits
+    an explicit 301 for each such spelling (`/page.html`, `/dir`, and the raw form of a flattened
+    query such as `/x__q_id=1`), and lists a superseded capture (`about.html.html`, the 2000
+    "About Us") under the url of the page that replaced it rather than as a page of its own.
   - `archive_files.py` — inventory of the file archive (`files/` on the shared drive, mirrored
     to R2). The file host is case-sensitive and the original site's links often differ in case
     from the archived file names, so every file link is resolved against this inventory and
