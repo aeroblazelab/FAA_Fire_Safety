@@ -34,6 +34,11 @@ MANUAL_REDIRECTS = [
      "/2004conference/html/fuel1.htm"),
     ("/2004conference/files/fuel/p.panchenko&n.lavro_light_amphibian_aircraft+be-103.ppt",
      "/2004conference/html/fuel1.htm"),
+    # the percent-encoded spelling the host's own 307 used to send that address to
+    ("/2004conference/files/fuel/p.panchenko%26n.lavro_light_amphibian_aircraft%2Bbe-103.ppt.html",
+     "/2004conference/html/fuel1.htm"),
+    ("/2004conference/files/fuel/p.panchenko%26n.lavro_light_amphibian_aircraft%2Bbe-103.ppt",
+     "/2004conference/html/fuel1.htm"),
 ]
 # bodies of the original server's error pages (both were served with a 200)
 SOFT404_MARKS = ("Oops, an error has occured", "Error processing SSI file")
